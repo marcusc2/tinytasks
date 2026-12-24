@@ -5,53 +5,66 @@
 //  Created by Marcus Christerson on 8/4/21.
 //
 
-import RealmSwift
 import UIKit
 
-class EntryViewController: UIViewController, UITextFieldDelegate {
-    
-    @IBOutlet var textField: UITextField!
-    @IBOutlet var descriptionField: UITextField!
-    @IBOutlet var datePicker: UIDatePicker!
-    
-    private let realm = try! Realm()
-    public var completionHandler: (() -> Void)?
-    
+class EntryViewController: EditorController, UITextFieldDelegate {
+    let descriptionField = UITextField()
+    private let selectedDate = UILabel.styled(.headline)
+    let datePicker = UIDatePicker()
+    let timePicker = UIDatePicker()
+    var project: TinyTasksProject?
+
     override func viewDidLoad() {
         super.viewDidLoad()
-
-        textField.becomeFirstResponder()
+        datePicker.datePickerMode = .date
+        timePicker.datePickerMode = .time
+        timePicker.preferredDatePickerStyle = .compact
+        datePicker.preferredDatePickerStyle = .inline
+        addField("Project name", textField, placeholder: "What’s your goal?")
+        addField("Description", descriptionField, placeholder: "Optional")
+        addField("Date", UIStackView.column([selectedDate, datePicker]))
+        datePicker.addTarget(self, action: #selector(updateDate), for: .valueChanged)
+        addField("Time", timePicker)
+        title = project == nil ? "New Project" : "Edit Project"
+        navigationItem.largeTitleDisplayMode = .never
+        textField.text = project?.item
+        descriptionField.text = project?.itemDescription
+        datePicker.date = project?.date ?? Date()
+        timePicker.date = datePicker.date
+        updateDate()
         textField.delegate = self
-        
-        descriptionField.becomeFirstResponder()
         descriptionField.delegate = self
-        
-        datePicker.setDate(Date(), animated: true)
-        
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "save", style: .done, target: self, action: #selector(didTapSaveButton))
+        textField.becomeFirstResponder()
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .save, target: self, action: #selector(save))
     }
-    
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        textField.resignFirstResponder()
+
+    @objc private func updateDate() {
+        selectedDate.text = DateFormatter.localizedString(from: datePicker.date, dateStyle: .long, timeStyle: .none)
+    }
+
+    func textFieldShouldReturn(_ field: UITextField) -> Bool {
+        if field === textField { descriptionField.becomeFirstResponder() }
+        else { field.resignFirstResponder() }
         return true
     }
-    
-    @objc func didTapSaveButton() {
-        if let text = textField.text, !text.isEmpty {
-            
-            realm.beginWrite()
-            let newItem = TinyTasksProject()
-            newItem.item = text
-            newItem.itemDescription = descriptionField.text ?? ""
-            newItem.date = datePicker.date
-            realm.add(newItem)
-            try! realm.commitWrite()
-            
-            completionHandler?()
-            navigationController?.popToRootViewController(animated: true)
+
+    @objc private func save() {
+        let name = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return showError("Enter a project name.") }
+        let calendar = Calendar.current
+        let time = calendar.dateComponents([.hour, .minute], from: timePicker.date)
+        guard let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
+                                       second: 0, of: datePicker.date) else {
+            return showError("Choose a valid date and time.")
+        }
+        let target = project ?? TinyTasksProject()
+        if saveChanges({ realm in
+            target.item = name
+            target.itemDescription = descriptionField.text ?? ""
+            target.date = date
+            if project == nil { realm.add(target) }
+        }) {
+            navigationController?.popViewController(animated: true)
         }
     }
-    
-    
-
 }

@@ -1,11 +1,22 @@
 # TinyTasks
 
-My first app!
+TinyTasks is an iPhone app that helps you break a big project into small, manageable tasks. Add a time estimate to each task, then check things off to see your progress and how much time you have left.
 
-This is a to-do list app that reduces large projects to small, manageable tasks. I built this using Swift and SwiftUI in Xcode, and Realm for a database. Initially I watched a tutorial on youtube to create a simple to-do list, and then from there I implemented more helpful features.
+## Screenshots
 
-To delete projects and tasks, simply swipe on them.
+| Light mode | Dark mode |
+| --- | --- |
+| ![Kyoto trip in light mode, with two of four tasks complete and 1 hour 45 minutes left](screenshots/light.png) | ![The same Kyoto trip in dark mode, with completed tasks checked and crossed out](screenshots/dark.png) |
 
-<img src="https://user-images.githubusercontent.com/70599052/133679720-dadd03cc-cf73-421d-9c73-6b8d131b506b.png" width="400"> <img src="https://user-images.githubusercontent.com/70599052/133679727-df30adda-069d-4788-af68-f5b9afff9af1.png" width="400">
+## How it works
 
-<img src="https://user-images.githubusercontent.com/70599052/133679724-d5925931-4215-475e-ac28-678337920877.png" width="400"> <img src="https://user-images.githubusercontent.com/70599052/133679729-680884f5-4ab0-4a8a-a04d-943260dd48b4.png" width="400">
+- **Plan a project.** Give it a name, add a description, and choose a date and time.
+- **Break it down.** Add tasks with optional estimates in minutes. Tap the info button to edit a task.
+- **Track progress.** Tap a task to complete or reopen it. The progress bar and remaining time update as you go.
+- **Remove items.** Swipe to delete a task or project. TinyTasks asks for confirmation before deleting a project and its tasks.
+
+Only unfinished tasks count toward remaining time. A plus sign means some unfinished tasks still need estimates. If none have estimates, TinyTasks shows “Time unknown.”
+
+## About the project
+
+TinyTasks was my first app. I started with a simple to-do list tutorial and built on it to help me plan larger projects. It's written in Swift using UIKit and stores projects and tasks locally with Realm.

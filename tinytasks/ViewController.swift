@@ -9,108 +9,137 @@ import RealmSwift
 import UIKit
 
 class TinyTasksProject: Object {
-    @objc dynamic var item: String = ""
-    @objc dynamic var itemDescription: String = ""
-    @objc dynamic var date: Date = Date()
-    var tasks = List<TinyTask>()
+    @objc dynamic var item = ""
+    @objc dynamic var itemDescription = ""
+    @objc dynamic var date = Date()
+    let tasks = List<TinyTask>()
+
+    var summary: String {
+        guard !tasks.isEmpty else { return "No tasks yet" }
+        var done = 0
+        var minutes = 0
+        var missing = false
+        for task in tasks {
+            if task.isCompleted {
+                done += 1
+            } else if let estimate = task.minutes {
+                minutes += estimate
+            } else {
+                missing = true
+            }
+        }
+        let progress = "\(done)/\(tasks.count) done"
+        if done == tasks.count { return progress + " · Complete" }
+        if missing && minutes == 0 { return progress + " · Time unknown" }
+        let hours = minutes >= 60 ? "\(minutes / 60)h " : ""
+        return progress + " · " + hours + "\(minutes % 60)m" + (missing ? "+ left" : " left")
+    }
 }
 
 class TinyTask: Object {
-    @objc dynamic var task: String = ""
-    @objc dynamic var time: String = ""
+    @objc dynamic var task = ""
+    @objc dynamic var time = ""
+    @objc dynamic var isCompleted = false
+
+    // Keep legacy estimates readable without rewriting the original field.
+    var minutes: Int? {
+        guard let value = Int(time), (1...Int(Int32.max)).contains(value) else { return nil }
+        return value
+    }
 }
 
-class ViewController: UIViewController {
+extension UIViewController {
+    func showError(_ message: String) {
+        let alert = UIAlertController(title: "TinyTasks", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
 
-    @IBOutlet var tableView: UITableView!
+    func saveChanges(_ changes: (Realm) -> Void) -> Bool {
+        do {
+            let realm = try Realm()
+            try realm.write { changes(realm) }
+            return true
+        } catch {
+            showError(error.localizedDescription)
+            return false
+        }
+    }
 
-    private let realm = try! Realm()
+    func confirmDeletion(of project: TinyTasksProject, completion: @escaping () -> Void) {
+        let alert = UIAlertController(title: "Delete project?", message: "“\(project.item)” and all its tasks will be deleted.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Delete", style: .destructive) { _ in
+            if self.saveChanges({ realm in
+                realm.delete(Array(project.tasks))
+                realm.delete(project)
+            }) { completion() }
+        })
+        present(alert, animated: true)
+    }
+}
+
+class ViewController: UIViewController, UITableViewDelegate, UITableViewDataSource {
+    let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    override func loadView() { view = tableView }
     private var data = [TinyTasksProject]()
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        
-        data = realm.objects(TinyTasksProject.self).map({ $0 })
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
+        title = "Projects"
+        navigationController?.view.tintColor = .tinyAccent
+        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(didTapAddButton))
         tableView.delegate = self
         tableView.dataSource = self
     }
-    
-    // Enable swipe to delete on table items
-    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if (editingStyle == .delete) {
-            
-            let item = data[indexPath.item]
-            
-            realm.beginWrite()
-            data.remove(at: indexPath.item)
-            realm.delete(item)
-            
-            try! realm.commitWrite()
-            
-            tableView.deleteRows(at: [indexPath], with: .fade)
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        refresh()
+    }
+
+    private func refresh() {
+        do {
+            data = Array(try Realm().objects(TinyTasksProject.self))
+            tableView.reloadData()
+        } catch {
+            DispatchQueue.main.async { self.showError(error.localizedDescription) }
         }
     }
-    
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        return "Projects"
+
+    @objc func didTapAddButton() {
+        let editor = EntryViewController()
+        navigationController?.pushViewController(editor, animated: true)
     }
 
-    // User adds a project. Instantiates EntryViewController
-    @IBAction func didTapAddButton() {
-        guard let vc = storyboard?.instantiateViewController(identifier: "enter") as? EntryViewController else {
-            return
-        }
-        vc.completionHandler = { [weak self] in
-            self?.refresh()
-        }
-        vc.title = "New Project"
-        vc.navigationItem.largeTitleDisplayMode = .never
-        navigationController?.pushViewController(vc, animated: true)
+    func numberOfSections(in tableView: UITableView) -> Int { max(1, data.count) }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 14 }
+
+    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { .leastNormalMagnitude }
+
+    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { !data.isEmpty }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        guard !data.isEmpty else { return EmptyCard(projects: true) }
+        let card = tableView.dequeueReusableCell(withIdentifier: "project") as? ProjectCard ?? ProjectCard()
+        card.configure(data[indexPath.section])
+        return card
     }
 
-    func refresh() {
-        data = realm.objects(TinyTasksProject.self).map({ $0 })
-        tableView.reloadData()
-    }
-
-}
-
-extension ViewController: UITableViewDelegate {
-    
-    // User selects a project to view. Instanties ViewViewController
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-
-        let item = data[indexPath.row]
-
-        guard let vc = storyboard?.instantiateViewController(identifier: "view") as? ViewViewController else {
-            return
-        }
-
-        vc.item = item
-        vc.deletionHandler = { [weak self] in
-            self?.refresh()
-        }
-        vc.navigationItem.largeTitleDisplayMode = .never
-        vc.title = item.item
-        navigationController?.pushViewController(vc, animated: true)
+        guard !data.isEmpty else { return didTapAddButton() }
+        let detail = ViewViewController()
+        detail.item = data[indexPath.section]
+        detail.navigationItem.largeTitleDisplayMode = .never
+        navigationController?.pushViewController(detail, animated: true)
     }
-    
+
+    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        guard editingStyle == .delete else { return }
+        confirmDeletion(of: data[indexPath.section]) { self.refresh() }
+    }
 }
-
-extension ViewController: UITableViewDataSource {
-    
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return data.count
-    }
-
-    // Display project names within table
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-        cell.textLabel?.text = data[indexPath.row].item
-        return cell
-    }
-    
-}
-

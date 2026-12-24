@@ -5,132 +5,120 @@
 //  Created by Marcus Christerson on 8/4/21.
 //
 
-import RealmSwift
 import UIKit
 
-class ViewViewController: UIViewController {
-
-    public var item: TinyTasksProject?
-    public var deletionHandler: (() -> Void)?
-    
-    @IBOutlet var itemLabel: UILabel!
-    @IBOutlet var descriptionLabel: UILabel!
-    @IBOutlet var dateLabel: UILabel!
-    @IBOutlet var timeLabel: UILabel!
-
-    @IBOutlet var tableView: UITableView!
-
-    private let realm = try! Realm()
-
-    static let dateFormatter: DateFormatter = {
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateStyle = .medium
-        return dateFormatter
-    }()
+class ViewViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    var item: TinyTasksProject?
+    let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    override func loadView() { view = tableView }
 
     override func viewDidLoad() {
         super.viewDidLoad()
- 
-        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "cell")
         tableView.dataSource = self
-   
-        itemLabel.text = item?.item
-        descriptionLabel.text = item?.itemDescription
-        dateLabel.text = Self.dateFormatter.string(from: item!.date)
-        
-        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(didTapDelete))
+        tableView.delegate = self
+        navigationItem.rightBarButtonItems = [
+            UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(didTapAddButton)),
+            UIBarButtonItem(barButtonSystemItem: .edit, target: self, action: #selector(editProject)),
+            UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(deleteProject))
+        ]
     }
-    
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        title = "Tasks"
+        refresh()
+    }
+
+    private func refresh() {
+        tableView.reloadData()
+    }
+
+    @objc private func editProject() {
+        let editor = EntryViewController()
+        editor.project = item
+        navigationController?.pushViewController(editor, animated: true)
+    }
+
+    @objc private func deleteProject() {
+        guard let project = item else { return }
+        confirmDeletion(of: project) {
+            self.item = nil
+            self.navigationController?.popViewController(animated: true)
+        }
+    }
+
+    @objc func didTapAddButton() {
+        openEditor(for: nil)
+    }
+
+    private func openEditor(for task: TinyTask?) {
+        let editor = TaskEntryViewController()
+        editor.project = item
+        editor.task = task
+        navigationController?.pushViewController(editor, animated: true)
+    }
+
+    func numberOfSections(in tableView: UITableView) -> Int { 2 }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        section == 1 ? "Tasks" : nil
+    }
+
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return true
+        indexPath.section == 1 && item?.tasks.isEmpty == false
     }
 
-    // Enable swipe to delete on table items
-    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if (editingStyle == .delete) {
-            
-            realm.beginWrite()
-            item?.tasks.remove(at: indexPath.item)
-            try! realm.commitWrite()
-            
-            tableView.deleteRows(at: [indexPath], with: .fade)
-        }
-    }
-    
-    func sumTotalTime() -> Int {
-        var sum = 0
-        for task in item!.tasks {
-            let taskTime = Int(task.time) ?? 0
-            sum += taskTime
-        }
-        return sum
-    }
-    
-    func minutesToHoursAndMinutes (_ minutes : Int) -> (hours : Int , minutes : Int) {
-        return (minutes / 60, (minutes % 60))
-    }
-    
-    // User adds a project. Instantiates TaskEntryViewController
-    @IBAction func didTapAddButton() {
-        guard let vc = storyboard?.instantiateViewController(identifier: "entertask") as? TaskEntryViewController else {
-            return
-        }
-        vc.item = item?.tasks
-        
-        vc.completionHandler = { [weak self] in
-            self?.tableView.reloadData()
-        }
-        
-        vc.navigationItem.largeTitleDisplayMode = .never
-        vc.title = "Add Task"
-        navigationController?.pushViewController(vc, animated: true)
-    }
-    
-    // User deletes proiect from ViewViewController
-    @objc func didTapDelete() {
-        guard let myItem = self.item else {
-            return
-        }
-        
-        realm.beginWrite()
-        realm.delete(myItem)
-        try! realm.commitWrite()
-        
-        deletionHandler?()
-        navigationController?.popToRootViewController(animated: true)
-    }
-    
-}
-
-extension ViewViewController: UITableViewDataSource {
-    
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return item!.tasks.count
+        section == 0 ? 1 : max(1, item?.tasks.count ?? 0)
     }
 
-    // Display tasks and times within table
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        var cell = tableView.dequeueReusableCell(withIdentifier: "cell", for: indexPath)
-        cell = UITableViewCell(style: UITableViewCell.CellStyle.subtitle, reuseIdentifier: "cell")
-    
-        // Set to the sum of the tasks times
-        let totalTime = minutesToHoursAndMinutes(sumTotalTime())
-        if (totalTime.hours != 0) {
-            timeLabel?.text = "Total time: " + String(totalTime.hours) + "h " + String(totalTime.minutes) + "m"
-        } else {
-            timeLabel?.text = "Total time: " + String(totalTime.minutes) + "m"
+        if indexPath.section == 0 {
+            let card = tableView.dequeueReusableCell(withIdentifier: "project") as? ProjectCard ?? ProjectCard()
+            if let project = item { card.configure(project, detail: true) }
+            return card
         }
-        
-        let item = item?.tasks[indexPath.row]
-        let itemTime = item?.time
-        
-        cell.textLabel?.text = item?.task ?? ""
-        if (!itemTime!.isEmpty) {
-            cell.detailTextLabel?.text = itemTime! + "m"
-        } else {
-            cell.detailTextLabel?.text = ""
-        }
+        guard item?.tasks.isEmpty == false else { return EmptyCard(projects: false) }
+        let cell = tableView.dequeueReusableCell(withIdentifier: "task") ??
+            UITableViewCell(style: .subtitle, reuseIdentifier: "task")
+        guard let task = item?.tasks[indexPath.row] else { return cell }
+        cell.accessoryType = .detailButton
+        cell.textLabel?.numberOfLines = 0
+        cell.textLabel?.font = .preferredFont(forTextStyle: .body)
+        cell.detailTextLabel?.font = .preferredFont(forTextStyle: .footnote)
+        cell.detailTextLabel?.textColor = .secondaryLabel
+        cell.textLabel?.adjustsFontForContentSizeCategory = true
+        cell.detailTextLabel?.adjustsFontForContentSizeCategory = true
+        cell.imageView?.tintColor = task.isCompleted ? .tinyAccent : .tertiaryLabel
+        cell.imageView?.image = UIImage(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+        cell.textLabel?.attributedText = NSAttributedString(string: task.task, attributes: [
+            .strikethroughStyle: task.isCompleted ? NSUnderlineStyle.single.rawValue : 0
+        ])
+        cell.textLabel?.textColor = task.isCompleted ? .secondaryLabel : .label
+        cell.detailTextLabel?.text = task.minutes.map { "\($0) min" } ?? "No estimate"
+        cell.accessibilityValue = task.isCompleted ? "Completed" : "Incomplete"
+        cell.accessibilityHint = "Double tap to toggle completion."
         return cell
     }
-    
+
+    func tableView(_ tableView: UITableView, accessoryButtonTappedForRowWith indexPath: IndexPath) {
+        openEditor(for: item?.tasks[indexPath.row])
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.section == 1 else { return }
+        guard item?.tasks.isEmpty == false else { return didTapAddButton() }
+        guard let task = item?.tasks[indexPath.row] else { return }
+        if saveChanges({ _ in task.isCompleted.toggle() }) {
+            UISelectionFeedbackGenerator().selectionChanged()
+            tableView.reloadRows(at: [IndexPath(row: 0, section: 0), indexPath],
+                                 with: UIAccessibility.isReduceMotionEnabled ? .none : .fade)
+        }
+    }
+
+    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        guard editingStyle == .delete, let task = item?.tasks[indexPath.row] else { return }
+        if saveChanges({ $0.delete(task) }) { refresh() }
+    }
 }
