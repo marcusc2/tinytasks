@@ -15,7 +15,7 @@ class TinyTasksProject: Object {
     let tasks = List<TinyTask>()
 
     var summary: String {
-        guard !tasks.isEmpty else { return "No tasks yet" }
+        guard !tasks.isEmpty else { return "" }
         var done = 0
         var minutes = 0
         var missing = false
@@ -29,10 +29,11 @@ class TinyTasksProject: Object {
             }
         }
         let progress = "\(done)/\(tasks.count) done"
-        if done == tasks.count { return progress + " · Complete" }
-        if missing && minutes == 0 { return progress + " · Time unknown" }
-        let hours = minutes >= 60 ? "\(minutes / 60)h " : ""
-        return progress + " · " + hours + "\(minutes % 60)m" + (missing ? "+ left" : " left")
+        if done == tasks.count { return "Complete" }
+        if missing && minutes == 0 { return progress }
+        let hours = minutes >= 60 ? "\(minutes / 60)h" : ""
+        let remainder = minutes % 60 == 0 ? "" : (hours.isEmpty ? "" : " ") + "\(minutes % 60)m"
+        return progress + " · " + hours + remainder + (missing ? "+ left" : " left")
     }
 }
 
@@ -80,13 +81,15 @@ extension UIViewController {
 }
 
 class ViewController: UIViewController, UITableViewDelegate, UITableViewDataSource {
-    let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    let tableView = UITableView(frame: .zero, style: .plain)
     override func loadView() { view = tableView }
     private var data = [TinyTasksProject]()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Projects"
+        tableView.tableFooterView = UIView()
+        navigationItem.backButtonDisplayMode = .minimal
         navigationController?.view.tintColor = .tinyAccent
         navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(didTapAddButton))
         tableView.delegate = self
@@ -112,20 +115,16 @@ class ViewController: UIViewController, UITableViewDelegate, UITableViewDataSour
         navigationController?.pushViewController(editor, animated: true)
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { max(1, data.count) }
-
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
-
-    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat { 14 }
-
-    func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat { .leastNormalMagnitude }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        max(1, data.count)
+    }
 
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool { !data.isEmpty }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         guard !data.isEmpty else { return EmptyCard(projects: true) }
         let card = tableView.dequeueReusableCell(withIdentifier: "project") as? ProjectCard ?? ProjectCard()
-        card.configure(data[indexPath.section])
+        card.configure(data[indexPath.row])
         return card
     }
 
@@ -133,13 +132,13 @@ class ViewController: UIViewController, UITableViewDelegate, UITableViewDataSour
         tableView.deselectRow(at: indexPath, animated: true)
         guard !data.isEmpty else { return didTapAddButton() }
         let detail = ViewViewController()
-        detail.item = data[indexPath.section]
+        detail.item = data[indexPath.row]
         detail.navigationItem.largeTitleDisplayMode = .never
         navigationController?.pushViewController(detail, animated: true)
     }
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
         guard editingStyle == .delete else { return }
-        confirmDeletion(of: data[indexPath.section]) { self.refresh() }
+        confirmDeletion(of: data[indexPath.row]) { self.refresh() }
     }
 }

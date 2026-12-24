@@ -41,24 +41,17 @@ extension UIStackView {
 }
 
 final class ProjectCard: UITableViewCell {
-    private let name = UILabel.styled(.title3)
+    private let name = UILabel.styled(.headline)
     private let notes = UILabel.styled(.body, color: .secondaryLabel)
-    private let date = UILabel.styled(.footnote, color: .secondaryLabel)
-    private let status = UILabel.styled(.subheadline, color: .tinyAccent)
+    private let status = UILabel.styled(.subheadline, color: .secondaryLabel)
     private let bar = UIProgressView(progressViewStyle: .default)
 
     init() {
         super.init(style: .default, reuseIdentifier: "project")
-        let icon = UIImageView(image: UIImage(systemName: "folder.fill"))
-        icon.contentMode = .scaleAspectFit
-        icon.setContentHuggingPriority(.required, for: .horizontal)
-        let heading = UIStackView(arrangedSubviews: [icon, name])
-        heading.spacing = 10
-        heading.alignment = .center
         bar.progressTintColor = .tinyAccent
-        bar.trackTintColor = .tinyAccent.withAlphaComponent(0.14)
-        bar.heightAnchor.constraint(equalToConstant: 6).isActive = true
-        let stack = UIStackView.column([heading, notes, date, bar, status], spacing: 12)
+        bar.trackTintColor = .quaternarySystemFill
+        let stack = UIStackView.column([name, notes, status, bar], spacing: 6)
+        stack.setCustomSpacing(14, after: status)
         stack.pin(to: contentView, inset: 18)
         isAccessibilityElement = true
     }
@@ -66,17 +59,21 @@ final class ProjectCard: UITableViewCell {
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
     func configure(_ project: TinyTasksProject, detail: Bool = false) {
+        name.font = .preferredFont(forTextStyle: detail ? .title1 : .headline)
         name.text = project.item
         notes.text = project.itemDescription
         notes.isHidden = !detail || project.itemDescription.isEmpty
-        date.text = DateFormatter.localizedString(from: project.date, dateStyle: .medium, timeStyle: .short)
-        status.text = project.summary
+        let date = DateFormatter.localizedString(from: project.date, dateStyle: .medium, timeStyle: .none)
+        status.text = project.tasks.isEmpty ? date : project.summary
         let count = project.tasks.count
-        bar.isHidden = count == 0
-        bar.progress = count == 0 ? 0 : Float(project.tasks.filter { $0.isCompleted }.count) / Float(count)
+        bar.isHidden = !detail || count == 0
+        if detail && count > 0 {
+            status.text = date + "  ·  " + project.summary
+            bar.progress = Float(project.tasks.filter { $0.isCompleted }.count) / Float(count)
+        }
         accessoryType = detail ? .none : .disclosureIndicator
         selectionStyle = detail ? .none : .default
-        accessibilityLabel = [name.text, notes.isHidden ? nil : notes.text, date.text, status.text]
+        accessibilityLabel = [name.text, notes.isHidden ? nil : notes.text, status.text]
             .compactMap { $0 }.joined(separator: ", ")
         accessibilityTraits = detail ? .staticText : .button
     }
@@ -85,19 +82,9 @@ final class ProjectCard: UITableViewCell {
 final class EmptyCard: UITableViewCell {
     init(projects: Bool) {
         super.init(style: .default, reuseIdentifier: nil)
-        let icon = UIImageView(image: UIImage(systemName: projects ? "folder.badge.plus" : "plus.circle",
-                                             withConfiguration: UIImage.SymbolConfiguration(pointSize: 38)))
-        icon.contentMode = .center
-        let title = UILabel.styled(.headline)
-        let body = UILabel.styled(.body, color: .secondaryLabel)
-        title.text = projects ? "Create your first project" : "Add your first task"
-        body.text = projects ? "Start with a goal, then break it into small tasks." : "What’s one small step you can take?"
-        let action = UILabel.styled(.headline, color: .tinyAccent)
-        action.text = projects ? "New project" : "New task"
-        [title, body, action].forEach { $0.textAlignment = .center }
-        UIStackView.column([icon, title, body, action], spacing: 14).pin(to: contentView, inset: 28)
-        isAccessibilityElement = true
-        accessibilityLabel = title.text
+        imageView?.image = UIImage(systemName: "plus.circle.fill")
+        textLabel?.text = projects ? "New Project" : "New Task"
+        textLabel?.textColor = .tinyAccent
         accessibilityTraits = .button
     }
 
@@ -107,11 +94,11 @@ final class EmptyCard: UITableViewCell {
 class EditorController: UIViewController {
     let textField = UITextField()
     private let scroll = UIScrollView()
-    private let fields = UIStackView.column([], spacing: 22)
+    private let fields = UIStackView.column([], spacing: 4)
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemGroupedBackground
+        view.backgroundColor = .systemBackground
         scroll.keyboardDismissMode = .interactive
         scroll.alwaysBounceVertical = true
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -141,23 +128,18 @@ class EditorController: UIViewController {
     }
 
     func addField(_ title: String, _ control: UIView, placeholder: String = "") {
-        let label = UILabel.styled(.subheadline, color: .secondaryLabel)
-        label.text = title
         control.accessibilityLabel = title
         if let field = control as? UITextField {
-            field.placeholder = placeholder
-            field.font = .preferredFont(forTextStyle: .body)
+            field.placeholder = placeholder.isEmpty ? title : placeholder
+            field.font = .preferredFont(forTextStyle: field === textField ? .title2 : .body)
             field.adjustsFontForContentSizeCategory = true
             field.clearButtonMode = .whileEditing
             field.autocapitalizationType = .sentences
         }
         control.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
-        let card = UIStackView.column([label, control], spacing: 2)
-        card.isLayoutMarginsRelativeArrangement = true
-        card.directionalLayoutMargins = .init(top: 14, leading: 16, bottom: 8, trailing: 16)
-        card.backgroundColor = .secondarySystemGroupedBackground
-        card.layer.cornerRadius = 16
-        card.layer.cornerCurve = .continuous
-        fields.addArrangedSubview(card)
+        let line = UIView()
+        line.backgroundColor = .separator
+        line.heightAnchor.constraint(equalToConstant: 0.5).isActive = true
+        fields.addArrangedSubview(UIStackView.column([control, line], spacing: 4))
     }
 }

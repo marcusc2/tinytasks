@@ -11,11 +11,11 @@ TinyTasks is an iPhone app that helps you break a big project into small, manage
 ## How it works
 
 - **Plan a project.** Give it a name, add a description, and choose a date and time.
-- **Break it down.** Add tasks with optional estimates in minutes. Tap the info button to edit a task.
+- **Break it down.** Add tasks with optional estimates in minutes. Swipe right to edit a task.
 - **Track progress.** Tap a task to complete or reopen it. The progress bar and remaining time update as you go.
-- **Remove items.** Swipe to delete a task or project. TinyTasks asks for confirmation before deleting a project and its tasks.
+- **Remove items.** Swipe left to delete a task or project. TinyTasks asks for confirmation before deleting a project and its tasks.
 
-Only unfinished tasks count toward remaining time. A plus sign means some unfinished tasks still need estimates. If none have estimates, TinyTasks shows “Time unknown.”
+Only unfinished tasks count toward remaining time. A plus sign means some unfinished tasks still need estimates. If no unfinished task has an estimate, only the task count appears.
 
 ## About the project
 

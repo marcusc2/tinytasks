@@ -15,8 +15,8 @@ class TaskEntryViewController: EditorController, UITextFieldDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         timeField.keyboardType = .numberPad
-        addField("Task name", textField, placeholder: "What needs doing?")
-        addField("Estimated minutes", timeField, placeholder: "Optional")
+        addField("Task", textField)
+        addField("Minutes (optional)", timeField)
         title = task == nil ? "Add Task" : "Edit Task"
         navigationItem.largeTitleDisplayMode = .never
         textField.text = task?.task

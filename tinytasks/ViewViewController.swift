@@ -9,23 +9,33 @@ import UIKit
 
 class ViewViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     var item: TinyTasksProject?
-    let tableView = UITableView(frame: .zero, style: .insetGrouped)
+    let tableView = UITableView(frame: .zero, style: .plain)
     override func loadView() { view = tableView }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.dataSource = self
         tableView.delegate = self
+        tableView.tableFooterView = UIView()
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 52
+        let menu = UIMenu(children: [
+            UIAction(title: "Edit Project", image: UIImage(systemName: "pencil")) { [weak self] _ in
+                self?.editProject()
+            },
+            UIAction(title: "Delete Project", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                self?.deleteProject()
+            }
+        ])
+        let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: menu)
+        more.accessibilityLabel = "Project options"
         navigationItem.rightBarButtonItems = [
-            UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(didTapAddButton)),
-            UIBarButtonItem(barButtonSystemItem: .edit, target: self, action: #selector(editProject)),
-            UIBarButtonItem(barButtonSystemItem: .trash, target: self, action: #selector(deleteProject))
+            UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(didTapAddButton)), more
         ]
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        title = "Tasks"
         refresh()
     }
 
@@ -60,10 +70,6 @@ class ViewViewController: UIViewController, UITableViewDataSource, UITableViewDe
 
     func numberOfSections(in tableView: UITableView) -> Int { 2 }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 1 ? "Tasks" : nil
-    }
-
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
         indexPath.section == 1 && item?.tasks.isEmpty == false
     }
@@ -76,13 +82,13 @@ class ViewViewController: UIViewController, UITableViewDataSource, UITableViewDe
         if indexPath.section == 0 {
             let card = tableView.dequeueReusableCell(withIdentifier: "project") as? ProjectCard ?? ProjectCard()
             if let project = item { card.configure(project, detail: true) }
+            card.separatorInset = UIEdgeInsets(top: 0, left: tableView.bounds.width, bottom: 0, right: 0)
             return card
         }
         guard item?.tasks.isEmpty == false else { return EmptyCard(projects: false) }
         let cell = tableView.dequeueReusableCell(withIdentifier: "task") ??
-            UITableViewCell(style: .subtitle, reuseIdentifier: "task")
+            UITableViewCell(style: .value1, reuseIdentifier: "task")
         guard let task = item?.tasks[indexPath.row] else { return cell }
-        cell.accessoryType = .detailButton
         cell.textLabel?.numberOfLines = 0
         cell.textLabel?.font = .preferredFont(forTextStyle: .body)
         cell.detailTextLabel?.font = .preferredFont(forTextStyle: .footnote)
@@ -95,14 +101,21 @@ class ViewViewController: UIViewController, UITableViewDataSource, UITableViewDe
             .strikethroughStyle: task.isCompleted ? NSUnderlineStyle.single.rawValue : 0
         ])
         cell.textLabel?.textColor = task.isCompleted ? .secondaryLabel : .label
-        cell.detailTextLabel?.text = task.minutes.map { "\($0) min" } ?? "No estimate"
+        cell.detailTextLabel?.text = task.isCompleted ? nil : task.minutes.map { "\($0)m" }
         cell.accessibilityValue = task.isCompleted ? "Completed" : "Incomplete"
-        cell.accessibilityHint = "Double tap to toggle completion."
+        cell.accessibilityHint = "Double tap to toggle completion. Swipe right to edit."
         return cell
     }
 
-    func tableView(_ tableView: UITableView, accessoryButtonTappedForRowWith indexPath: IndexPath) {
-        openEditor(for: item?.tasks[indexPath.row])
+    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard indexPath.section == 1, item?.tasks.isEmpty == false else { return nil }
+        let edit = UIContextualAction(style: .normal, title: "Edit") { [weak self] _, _, finish in
+            finish(true)
+            self?.openEditor(for: self?.item?.tasks[indexPath.row])
+        }
+        edit.image = UIImage(systemName: "pencil")
+        edit.backgroundColor = .tinyAccent
+        return UISwipeActionsConfiguration(actions: [edit])
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

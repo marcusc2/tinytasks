@@ -9,28 +9,35 @@ import UIKit
 
 class EntryViewController: EditorController, UITextFieldDelegate {
     let descriptionField = UITextField()
-    private let selectedDate = UILabel.styled(.headline)
-    let datePicker = UIDatePicker()
-    let timePicker = UIDatePicker()
+    private let dateField = UITextField()
+    private let datePicker = UIDatePicker()
     var project: TinyTasksProject?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        datePicker.datePickerMode = .date
-        timePicker.datePickerMode = .time
-        timePicker.preferredDatePickerStyle = .compact
-        datePicker.preferredDatePickerStyle = .inline
-        addField("Project name", textField, placeholder: "What’s your goal?")
-        addField("Description", descriptionField, placeholder: "Optional")
-        addField("Date", UIStackView.column([selectedDate, datePicker]))
+        datePicker.datePickerMode = .dateAndTime
+        datePicker.preferredDatePickerStyle = .wheels
         datePicker.addTarget(self, action: #selector(updateDate), for: .valueChanged)
-        addField("Time", timePicker)
+        dateField.inputView = datePicker
+        dateField.delegate = self
+        let toolbar = UIToolbar()
+        toolbar.items = [
+            UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil),
+            UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(finishDate))
+        ]
+        toolbar.sizeToFit()
+        dateField.inputAccessoryView = toolbar
+        addField("Project name", textField)
+        addField("Notes", descriptionField)
+        addField("Date and time", dateField)
+        dateField.clearButtonMode = .never
+        dateField.tintColor = .clear
+        dateField.textColor = .tinyAccent
         title = project == nil ? "New Project" : "Edit Project"
         navigationItem.largeTitleDisplayMode = .never
         textField.text = project?.item
         descriptionField.text = project?.itemDescription
         datePicker.date = project?.date ?? Date()
-        timePicker.date = datePicker.date
         updateDate()
         textField.delegate = self
         descriptionField.delegate = self
@@ -39,7 +46,15 @@ class EntryViewController: EditorController, UITextFieldDelegate {
     }
 
     @objc private func updateDate() {
-        selectedDate.text = DateFormatter.localizedString(from: datePicker.date, dateStyle: .long, timeStyle: .none)
+        dateField.text = DateFormatter.localizedString(from: datePicker.date, dateStyle: .medium, timeStyle: .short)
+    }
+
+    @objc private func finishDate() {
+        dateField.resignFirstResponder()
+    }
+
+    func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        field !== dateField
     }
 
     func textFieldShouldReturn(_ field: UITextField) -> Bool {
@@ -51,17 +66,11 @@ class EntryViewController: EditorController, UITextFieldDelegate {
     @objc private func save() {
         let name = (textField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return showError("Enter a project name.") }
-        let calendar = Calendar.current
-        let time = calendar.dateComponents([.hour, .minute], from: timePicker.date)
-        guard let date = calendar.date(bySettingHour: time.hour ?? 0, minute: time.minute ?? 0,
-                                       second: 0, of: datePicker.date) else {
-            return showError("Choose a valid date and time.")
-        }
         let target = project ?? TinyTasksProject()
         if saveChanges({ realm in
             target.item = name
             target.itemDescription = descriptionField.text ?? ""
-            target.date = date
+            target.date = datePicker.date
             if project == nil { realm.add(target) }
         }) {
             navigationController?.popViewController(animated: true)
