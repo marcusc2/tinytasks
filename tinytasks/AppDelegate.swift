@@ -14,7 +14,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        Realm.Configuration.defaultConfiguration = Realm.Configuration(schemaVersion: 1, migrationBlock: { migration, oldVersion in
+        Realm.Configuration.defaultConfiguration = Realm.Configuration(schemaVersion: 2, migrationBlock: { migration, oldVersion in
+            // Earlier versions always saved a date, even when the user never picked one.
+            if oldVersion < 2 {
+                migration.enumerateObjects(ofType: TinyTasksProject.className()) { _, project in
+                    project?["hasDueDate"] = false
+                }
+            }
             if oldVersion < 1 {
                 migration.enumerateObjects(ofType: TinyTask.className()) { _, task in
                     task?["isCompleted"] = false

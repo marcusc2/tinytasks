@@ -8,10 +8,18 @@
 import RealmSwift
 import UIKit
 
+func durationText(_ minutes: Int) -> String {
+    let hours = minutes / 60
+    let remaining = minutes % 60
+    if hours == 0 { return "\(remaining)m" }
+    return remaining == 0 ? "\(hours)h" : "\(hours)h \(remaining)m"
+}
+
 class TinyTasksProject: Object {
     @objc dynamic var item = ""
     @objc dynamic var itemDescription = ""
     @objc dynamic var date = Date()
+    @objc dynamic var hasDueDate = false
     let tasks = List<TinyTask>()
 
     var summary: String {
@@ -28,12 +36,10 @@ class TinyTasksProject: Object {
                 missing = true
             }
         }
-        let progress = "\(done)/\(tasks.count) done"
-        if done == tasks.count { return "Complete" }
+        let progress = "\(done) of \(tasks.count)"
+        if done == tasks.count { return "Completed" }
         if missing && minutes == 0 { return progress }
-        let hours = minutes >= 60 ? "\(minutes / 60)h" : ""
-        let remainder = minutes % 60 == 0 ? "" : (hours.isEmpty ? "" : " ") + "\(minutes % 60)m"
-        return progress + " · " + hours + remainder + (missing ? "+ left" : " left")
+        return progress + " · " + durationText(minutes) + (missing ? "+ left" : " left")
     }
 }
 
@@ -88,6 +94,7 @@ class ViewController: UIViewController, UITableViewDelegate, UITableViewDataSour
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Projects"
+        tableView.separatorInset = .init(top: 0, left: 26, bottom: 0, right: 26)
         tableView.tableFooterView = UIView()
         navigationItem.backButtonDisplayMode = .minimal
         navigationController?.view.tintColor = .tinyAccent
@@ -135,6 +142,19 @@ class ViewController: UIViewController, UITableViewDelegate, UITableViewDataSour
         detail.item = data[indexPath.row]
         detail.navigationItem.largeTitleDisplayMode = .never
         navigationController?.pushViewController(detail, animated: true)
+    }
+
+    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard !data.isEmpty else { return nil }
+        let project = data[indexPath.row]
+        let action = UIContextualAction(style: .normal, title: "Edit") { [weak self] _, _, finish in
+            finish(true)
+            let editor = EntryViewController()
+            editor.project = project
+            self?.navigationController?.pushViewController(editor, animated: true)
+        }
+        action.backgroundColor = .tinyAccent
+        return UISwipeActionsConfiguration(actions: [action])
     }
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
